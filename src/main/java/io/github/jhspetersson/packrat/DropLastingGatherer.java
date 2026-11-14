@@ -2,6 +2,7 @@ package io.github.jhspetersson.packrat;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BiConsumer;
@@ -65,9 +66,9 @@ class DropLastingGatherer<T> implements Gatherer<T, DropLastingGatherer.State<T>
                 state.elements.add(element);
                 var key = mapper.apply(element);
                 state.keys.add(key);
-                state.lastIndexByKey.putLast(key, state.count++);
-                if (state.lastIndexByKey.size() > n) {
-                    state.lastIndexByKey.pollFirstEntry();
+                state.lastKeys.addLast(key);
+                if (state.lastKeys.size() > n) {
+                    state.lastKeys.removeFirst();
                 }
                 return !downstream.isRejecting();
             });
@@ -76,14 +77,17 @@ class DropLastingGatherer<T> implements Gatherer<T, DropLastingGatherer.State<T>
         return Integrator.ofGreedy((state, element, downstream) -> {
             var key = mapper.apply(element);
             state.elements.add(element);
-            state.lastIndexByKey.putLast(key, state.count++);
-            if (state.lastIndexByKey.size() > n) {
-                state.lastIndexByKey.pollFirstEntry();
+            var lastIndexByKey = state.lastIndexByKey;
+            var holder = lastIndexByKey.get(key);
+            if (holder == null) {
+                holder = lastIndexByKey.size() >= n ? lastIndexByKey.pollFirstEntry().getValue() : new long[1];
+                lastIndexByKey.put(key, holder);
             }
+            holder[0] = state.count++;
 
-            // putLast keeps the last-occurrence indices in ascending order, so everything
+            // the access order keeps the last-occurrence indices ascending, so everything
             // before the first of them can never be dropped.
-            long firstDropIndex = state.lastIndexByKey.firstEntry().getValue();
+            var firstDropIndex = lastIndexByKey.firstEntry().getValue()[0];
             if (state.emitted == firstDropIndex) {
                 return !downstream.isRejecting();
             }
@@ -105,7 +109,7 @@ class DropLastingGatherer<T> implements Gatherer<T, DropLastingGatherer.State<T>
 
             if (dropAllOccurrences) {
                 for (var i = 0; i < state.elements.size(); i++) {
-                    if (state.lastIndexByKey.containsKey(state.keys.get(i))) {
+                    if (state.lastKeys.contains(state.keys.get(i))) {
                         continue;
                     }
                     if (!downstream.push(state.elements.get(i))) {
@@ -113,12 +117,12 @@ class DropLastingGatherer<T> implements Gatherer<T, DropLastingGatherer.State<T>
                     }
                 }
             } else {
-                // putLast keeps the last-occurrence indices in ascending order.
+                // the access order keeps the last-occurrence indices ascending.
                 var dropIndices = state.lastIndexByKey.values().iterator();
-                var nextDropIndex = dropIndices.hasNext() ? dropIndices.next() : -1L;
+                var nextDropIndex = dropIndices.hasNext() ? dropIndices.next()[0] : -1L;
                 while (state.emitted < state.count) {
                     if (state.emitted == nextDropIndex) {
-                        nextDropIndex = dropIndices.hasNext() ? dropIndices.next() : -1L;
+                        nextDropIndex = dropIndices.hasNext() ? dropIndices.next()[0] : -1L;
                         state.poll();
                         continue;
                     }
@@ -134,8 +138,9 @@ class DropLastingGatherer<T> implements Gatherer<T, DropLastingGatherer.State<T>
         /** Buffered elements; in the lazy mode the ones before {@link #head} are already released. */
         List<T> elements = new ArrayList<>();
         final List<Object> keys = new ArrayList<>();
-        /** Last-occurrence stream indices of the most recent unique keys, in ascending order. */
-        final LinkedHashMap<Object, Long> lastIndexByKey = new LinkedHashMap<>();
+        /** Last-occurrence stream indices of the most recent unique keys, in ascending order (lazy mode only). */
+        final LinkedHashMap<Object, long[]> lastIndexByKey = new LinkedHashMap<>(16, 0.75f, true);
+        final LinkedHashSet<Object> lastKeys = new LinkedHashSet<>();
         /** Number of elements seen so far. */
         long count;
         /** Stream index of the next buffered element to release (lazy mode only). */

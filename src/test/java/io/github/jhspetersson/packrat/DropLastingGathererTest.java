@@ -26,13 +26,14 @@ public class DropLastingGathererTest {
         var state = gatherer.initializer().get();
         var integrator = gatherer.integrator();
         Gatherer.Downstream<Integer> downstream = _ -> true;
+        var lastKeys = dropAllOccurrences ? state.lastKeys : state.lastIndexByKey.keySet();
 
         for (var i = 0; i < 10_000; i++) {
             assertTrue(integrator.integrate(state, i, downstream));
-            assertEquals(Math.min(i + 1, 3), state.lastIndexByKey.size());
+            assertEquals(Math.min(i + 1, 3), lastKeys.size());
         }
 
-        assertEquals(List.of(9_997, 9_998, 9_999), List.copyOf(state.lastIndexByKey.keySet()));
+        assertEquals(List.of(9_997, 9_998, 9_999), List.copyOf(lastKeys));
     }
 
     @ParameterizedTest
@@ -411,5 +412,28 @@ public class DropLastingGathererTest {
         }
 
         assertTrue(state.elements == original);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    public void shouldNotAllocatePerInputForRecurringKeys(boolean dropAllOccurrences) {
+        var gatherer = new DropLastingGatherer<Integer>(64, dropAllOccurrences, Function.identity());
+        var state = gatherer.initializer().get();
+        var integrator = gatherer.integrator();
+        Gatherer.Downstream<Integer> downstream = _ -> true;
+        var threads = (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
+        var thread = Thread.currentThread().threadId();
+
+        for (var i = 0; i < 1_000_000; i++) {
+            integrator.integrate(state, i & 63, downstream);
+        }
+
+        var before = threads.getThreadAllocatedBytes(thread);
+        for (var i = 0; i < 200_000; i++) {
+            integrator.integrate(state, i & 63, downstream);
+        }
+        var allocated = threads.getThreadAllocatedBytes(thread) - before;
+
+        assertTrue(allocated < 1_000_000, "allocated " + allocated + " bytes");
     }
 }

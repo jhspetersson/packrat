@@ -16,6 +16,7 @@
 - Emit qualifying prefixes early in `atLeast`/`atLeastBy`.
 - Stop rearranging the buffer in `reverse` and right `rotate`.
 - Release oversized buffers in `dropLastUnique`/`dropLastUniqueBy`.
+- Stop boxing indices in `dropLastUnique`, `dropLastUniqueBy`, and `dropLastBy`.
 
 ## [0.2.4] - 2026-11-09
 
