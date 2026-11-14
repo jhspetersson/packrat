@@ -3,8 +3,10 @@ package io.github.jhspetersson.packrat;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Gatherer;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -81,5 +83,78 @@ public class IntoListTest {
     void rotateLeftByStreamSizePlusTwo() {
         var result = Stream.of(1, 2, 3, 4, 5).gather(Packrat.rotate(-7)).toList();
         assertEquals(List.of(3, 4, 5, 1, 2), result);
+    }
+
+    @Test
+    void reverseShouldNotRearrangeBuffer() {
+        assertEquals(List.of(4, 3, 2, 1), finishUnmodifiable(Packrat.reverse(), List.of(1, 2, 3, 4)));
+    }
+
+    @Test
+    void rotateRightShouldNotRearrangeBuffer() {
+        assertEquals(List.of(3, 4, 1, 2), finishUnmodifiable(Packrat.rotate(2), List.of(1, 2, 3, 4)));
+    }
+
+    @Test
+    void reverseEmptyTest() {
+        assertEquals(List.of(), Stream.of().gather(Packrat.reverse()).toList());
+    }
+
+    @Test
+    void reverseWithLimitTest() {
+        var result = IntStream.range(0, 10).boxed().gather(Packrat.reverse()).limit(3).toList();
+        assertEquals(List.of(9, 8, 7), result);
+    }
+
+    @Test
+    void parallelReverseTest() {
+        var result = IntStream.range(0, 100000).boxed().parallel().gather(Packrat.reverse()).toList();
+        assertEquals(100000, result.size());
+        assertTrue(isReverseOrderedSequence(result));
+    }
+
+    @Test
+    void rotateRightEmptyTest() {
+        assertEquals(List.of(), Stream.of().gather(Packrat.rotate(3)).toList());
+    }
+
+    @Test
+    void rotateRightByMoreThanStreamSize() {
+        var result = Stream.of(1, 2, 3).gather(Packrat.rotate(4)).toList();
+        assertEquals(List.of(3, 1, 2), result);
+    }
+
+    @Test
+    void rotateRightByStreamSize() {
+        var result = Stream.of(1, 2, 3).gather(Packrat.rotate(3)).toList();
+        assertEquals(List.of(1, 2, 3), result);
+    }
+
+    @Test
+    void rotateRightWithLimitTest() {
+        var result = IntStream.range(0, 10).boxed().gather(Packrat.rotate(3)).limit(4).toList();
+        assertEquals(List.of(7, 8, 9, 0), result);
+    }
+
+    @Test
+    void parallelRotateRightTest() {
+        var result = IntStream.range(0, 100000).boxed().parallel().gather(Packrat.rotate(3)).toList();
+        var expected = new ArrayList<Integer>();
+        IntStream.range(0, 100000).forEach(expected::add);
+        Collections.rotate(expected, 3);
+        assertEquals(expected, result);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Integer> finishUnmodifiable(Gatherer<Integer, ?, Integer> gatherer, List<Integer> buffer) {
+        var result = new ArrayList<Integer>();
+        var finisher = ((Gatherer<Integer, List<Integer>, Integer>) gatherer).finisher();
+        finisher.accept(Collections.unmodifiableList(new ArrayList<>(buffer)), new Gatherer.Downstream<>() {
+            @Override
+            public boolean push(Integer element) {
+                return result.add(element);
+            }
+        });
+        return result;
     }
 }

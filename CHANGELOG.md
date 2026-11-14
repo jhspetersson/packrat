@@ -14,6 +14,7 @@
 - Relax generic bounds for index and window callbacks in `*WithIndex` gatherers.
 - Stream `dropLastUnique` and `dropLastUniqueBy` lazily, releasing elements as soon as they can no longer be dropped.
 - Emit qualifying prefixes early in `atLeast`/`atLeastBy`.
+- Stop rearranging the buffer in `reverse` and right `rotate`.
 
 ## [0.2.4] - 2026-11-09
 

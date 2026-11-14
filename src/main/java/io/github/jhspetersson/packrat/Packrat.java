@@ -1308,7 +1308,7 @@ public final class Packrat {
      */
     @NonNull
     public static <T> Gatherer<T, ?, T> reverse() {
-        return new IntoListGatherer<>(Collections::reverse);
+        return new ReverseGatherer<>();
     }
 
     /**
@@ -1338,7 +1338,7 @@ public final class Packrat {
         if (distance < 0 && distance != Integer.MIN_VALUE) {
             return new RotateLeftGatherer<>(-distance);
         } else if (distance != 0) {
-            return new IntoListGatherer<>(list -> Collections.rotate(list, distance));
+            return new RotateRightGatherer<>(distance);
         } else {
             return new IdentityGatherer<>();
         }
