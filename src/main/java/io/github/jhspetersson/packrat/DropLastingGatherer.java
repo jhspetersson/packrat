@@ -132,7 +132,7 @@ class DropLastingGatherer<T> implements Gatherer<T, DropLastingGatherer.State<T>
 
     static class State<T> {
         /** Buffered elements; in the lazy mode the ones before {@link #head} are already released. */
-        final List<T> elements = new ArrayList<>();
+        List<T> elements = new ArrayList<>();
         final List<Object> keys = new ArrayList<>();
         /** Last-occurrence stream indices of the most recent unique keys, in ascending order. */
         final LinkedHashMap<Object, Long> lastIndexByKey = new LinkedHashMap<>();
@@ -142,6 +142,7 @@ class DropLastingGatherer<T> implements Gatherer<T, DropLastingGatherer.State<T>
         long emitted;
         /** Position of that element in {@link #elements}. */
         int head;
+        int peak;
 
         /**
          * Removes and returns the oldest buffered element.
@@ -149,8 +150,16 @@ class DropLastingGatherer<T> implements Gatherer<T, DropLastingGatherer.State<T>
         T poll() {
             var element = elements.set(head++, null);
             emitted++;
-            if (head >= 1024 && head >= elements.size() - head) {
-                elements.subList(0, head).clear();
+            var size = elements.size();
+            var live = size - head;
+            if (head >= 1024 && head >= live) {
+                peak = Math.max(peak, size);
+                if (peak >= 4096 && peak / 4 >= live) {
+                    elements = new ArrayList<>(elements.subList(head, size));
+                    peak = live;
+                } else {
+                    elements.subList(0, head).clear();
+                }
                 head = 0;
             }
             return element;

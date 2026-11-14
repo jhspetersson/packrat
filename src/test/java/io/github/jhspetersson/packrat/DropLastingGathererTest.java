@@ -366,4 +366,50 @@ public class DropLastingGathererTest {
             }
         }
     }
+
+    @Test
+    public void dropLastUniqueShouldReplaceOversizedBufferAfterBacklogDrains() {
+        var gatherer = new DropLastingGatherer<Integer>(2, false, Function.identity());
+        var state = gatherer.initializer().get();
+        var integrator = gatherer.integrator();
+        var original = state.elements;
+        var pushed = new AtomicInteger();
+        Gatherer.Downstream<Integer> downstream = _ -> {
+            pushed.incrementAndGet();
+            return true;
+        };
+
+        integrator.integrate(state, 0, downstream);
+        for (var i = 0; i < 1_000_000; i++) {
+            integrator.integrate(state, 1, downstream);
+        }
+        assertEquals(0, pushed.get());
+        assertEquals(1_000_001, state.elements.size());
+
+        integrator.integrate(state, 2, downstream);
+
+        assertEquals(1_000_000, pushed.get());
+        assertTrue(state.elements.size() - state.head == 2);
+        assertTrue(state.elements != original);
+
+        var rest = new ArrayList<Integer>();
+        integrator.integrate(state, 3, rest::add);
+        integrator.integrate(state, 4, rest::add);
+        gatherer.finisher().accept(state, rest::add);
+        assertEquals(List.of(1, 2), rest);
+    }
+
+    @Test
+    public void dropLastUniqueShouldReuseBufferInSteadyState() {
+        var gatherer = new DropLastingGatherer<Integer>(3, false, Function.identity());
+        var state = gatherer.initializer().get();
+        var integrator = gatherer.integrator();
+        var original = state.elements;
+
+        for (var i = 0; i < 100_000; i++) {
+            integrator.integrate(state, i, _ -> true);
+        }
+
+        assertTrue(state.elements == original);
+    }
 }
