@@ -145,6 +145,53 @@ public class IntoListTest {
         assertEquals(expected, result);
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void shuffleShouldNotRearrangeBufferBeyondEmittedElements() {
+        var state = new ArrayList<Integer>();
+        IntStream.range(0, 1000).forEach(state::add);
+        var pushed = new ArrayList<Integer>();
+
+        var finisher = ((Gatherer<Integer, List<Integer>, Integer>) (Gatherer<Integer, ?, Integer>) Packrat.<Integer>shuffle()).finisher();
+        finisher.accept(state, element -> {
+            pushed.add(element);
+            return false;
+        });
+
+        assertEquals(1, pushed.size());
+        assertTrue(IntStream.range(0, 1000).filter(i -> state.get(i) != i).count() <= 2);
+    }
+
+    @Test
+    void shuffleShouldEmitEveryElementOnce() {
+        var result = IntStream.range(0, 1000).boxed().gather(Packrat.shuffle()).toList();
+        assertEquals(1000, result.size());
+        assertEquals(1000, Set.copyOf(result).size());
+    }
+
+    @Test
+    void shuffleWithLimitShouldEmitDistinctElements() {
+        var result = IntStream.range(0, 1000).boxed().gather(Packrat.shuffle()).limit(10).toList();
+        assertEquals(10, result.size());
+        assertEquals(10, Set.copyOf(result).size());
+    }
+
+    @Test
+    void shuffleEmptyTest() {
+        assertEquals(List.of(), Stream.of().gather(Packrat.shuffle()).toList());
+    }
+
+    @Test
+    void shuffleShouldProduceEveryPermutationEvenly() {
+        var counts = new java.util.HashMap<List<Integer>, Integer>();
+        for (var i = 0; i < 6000; i++) {
+            counts.merge(Stream.of(1, 2, 3).gather(Packrat.shuffle()).toList(), 1, Integer::sum);
+        }
+
+        assertEquals(6, counts.size());
+        assertTrue(counts.values().stream().allMatch(count -> count > 800 && count < 1200), counts.toString());
+    }
+
     @SuppressWarnings("unchecked")
     private static List<Integer> finishUnmodifiable(Gatherer<Integer, ?, Integer> gatherer, List<Integer> buffer) {
         var result = new ArrayList<Integer>();

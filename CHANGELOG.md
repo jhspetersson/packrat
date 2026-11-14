@@ -17,6 +17,7 @@
 - Stop rearranging the buffer in `reverse` and right `rotate`.
 - Release oversized buffers in `dropLastUnique`/`dropLastUniqueBy`.
 - Stop boxing indices in `dropLastUnique`, `dropLastUniqueBy`, and `dropLastBy`.
+- Shuffle lazily in `shuffle`, so a short-circuiting downstream skips the remaining work.
 
 ## [0.2.4] - 2026-11-09
 

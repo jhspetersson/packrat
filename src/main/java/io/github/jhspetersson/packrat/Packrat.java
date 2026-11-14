@@ -1,7 +1,6 @@
 package io.github.jhspetersson.packrat;
 
 import java.text.BreakIterator;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
@@ -1359,7 +1358,7 @@ public final class Packrat {
      */
     @NonNull
     public static <T> Gatherer<T, ?, T> shuffle() {
-        return new IntoListGatherer<>(Collections::shuffle);
+        return new ShuffleGatherer<>();
     }
 
     /**
