@@ -53,4 +53,10 @@ class FlatMapGatherer<T> implements Gatherer<T, Void, T> {
     public BinaryOperator<Void> combiner() {
         return (_, _) -> null;
     }
+
+    @Override
+    public <RR> Gatherer<T, ?, RR> andThen(Gatherer<? super T, ?, ? extends RR> that) {
+        // Keeps the following gatherers able to stop the flattening of a mapped stream.
+        return ShortCircuitingGatherer.of(Gatherer.super.andThen(ShortCircuitingGatherer.nonGreedy(that)));
+    }
 }

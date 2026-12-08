@@ -18,6 +18,7 @@
 - Release oversized buffers in `dropLastUnique`/`dropLastUniqueBy`.
 - Stop boxing indices in `dropLastUnique`, `dropLastUniqueBy`, and `dropLastBy`.
 - Shuffle lazily in `shuffle`, so a short-circuiting downstream skips the remaining work.
+- Stop `flatMapIf` from draining the mapped stream when a following greedy stateful gatherer (e.g. `peekWithIndex`) is short-circuited.
 
 ## [0.2.4] - 2026-11-09
 

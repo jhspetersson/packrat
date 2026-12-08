@@ -2,11 +2,13 @@ package io.github.jhspetersson.packrat;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.stream.Gatherer;
+import java.util.stream.Gatherers;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -172,6 +174,94 @@ public class FlatMapTest {
 
         assertEquals(List.of(0), result);
         assertEquals(1, consumed.get(), "Only the first nested element should be consumed");
+    }
+
+    @Test
+    void flatMapIfShouldShortCircuitThroughGreedyStatefulGatherer() {
+        var consumed = new AtomicInteger();
+
+        var result = Stream.of(1, 2, 3)
+                .gather(Packrat.flatMapIf(
+                        _ -> Stream.iterate(0, i -> i + 1).peek(_ -> consumed.incrementAndGet()),
+                        _ -> true
+                ))
+                .gather(Packrat.peekWithIndex((_, _) -> { }))
+                .limit(1)
+                .toList();
+
+        assertEquals(List.of(0), result);
+        assertEquals(1, consumed.get(), "Only the first inner element should be consumed");
+    }
+
+    @Test
+    void flatMapIfShouldShortCircuitThroughJdkScan() {
+        var consumed = new AtomicInteger();
+
+        var result = Stream.of(1, 2, 3)
+                .gather(Packrat.flatMapIf(
+                        _ -> Stream.iterate(1, i -> i + 1).peek(_ -> consumed.incrementAndGet()),
+                        _ -> true
+                ))
+                .gather(Gatherers.scan(() -> 0, Integer::sum))
+                .limit(3)
+                .toList();
+
+        assertEquals(List.of(1, 3, 6), result);
+        assertEquals(3, consumed.get());
+    }
+
+    @Test
+    void flatMapIfShouldShortCircuitThroughChainOfGatherers() {
+        var consumed = new AtomicInteger();
+        Gatherer<Integer, ?, Integer> stateless = Gatherer.of(Gatherer.Integrator.ofGreedy((_, e, d) -> d.push(e * 2)));
+
+        var result = Stream.of(1, 2, 3)
+                .gather(Packrat.flatMapIf(
+                        _ -> Stream.iterate(0, i -> i + 1).peek(_ -> consumed.incrementAndGet()),
+                        _ -> true
+                ))
+                .gather(stateless)
+                .gather(Packrat.peekWithIndex((_, _) -> { }))
+                .gather(Gatherers.scan(() -> 0, Integer::sum))
+                .limit(3)
+                .toList();
+
+        assertEquals(List.of(0, 2, 6), result);
+        assertEquals(3, consumed.get());
+    }
+
+    @Test
+    void flatMapIfAndThenShouldShortCircuit() {
+        var consumed = new AtomicInteger();
+        var indices = new ArrayList<Long>();
+
+        var gatherer = Packrat.<Integer>flatMapIf(
+                        _ -> Stream.iterate(0, i -> i + 1).peek(_ -> consumed.incrementAndGet()),
+                        i -> i == 2)
+                .andThen(Packrat.peekWithIndex((index, _) -> indices.add(index)));
+
+        var result = Stream.of(1, 2, 3).gather(gatherer).limit(3).toList();
+
+        assertEquals(List.of(1, 0, 1), result);
+        assertEquals(List.of(0L, 1L, 2L), indices);
+        assertEquals(2, consumed.get());
+    }
+
+    @Test
+    void flatMapIfComposedWithGathererKeepsAllElements() {
+        var input = IntStream.range(0, 1_000).boxed().toList();
+        var expected = input.stream().flatMap(i -> i % 2 == 0 ? Stream.of(i, -i) : Stream.of(i)).toList();
+
+        for (var parallel : new boolean[] { false, true }) {
+            var stream = parallel ? input.parallelStream() : input.stream();
+            var result = stream
+                    .gather(Packrat.flatMapIf(i -> Stream.of(i, -i), i -> i % 2 == 0))
+                    .gather(Packrat.peekWithIndex((_, _) -> { }))
+                    .gather(Gatherers.windowFixed(3))
+                    .flatMap(List::stream)
+                    .toList();
+            assertEquals(expected, result);
+        }
     }
 
     @Test
